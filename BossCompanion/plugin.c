@@ -78,7 +78,7 @@ typedef struct Context {
     int batch_count,attack_scale,draw_aggro,slot;
     uint64_t settings_revision,saved_settings_revision;
     Threat threats[THREATS];
-    ULONGLONG next_aggro,next_cast;
+    ULONGLONG next_aggro,next_cast,next_battle_request;
     int skill_cursor,applied_attack_scale;
     float attack_base,attack_extra;
     int action_error,render_action_error;
@@ -92,7 +92,7 @@ typedef struct Context {
     Model model, render;
     Source sources[CAPACITY];
     int count, ceiling, started, bindings_ready, requested, entity_id, wanted_config, wanted_level, wanted_owner_id;
-    int removing, summon_initialized, initialized, combat_requested, system_stage, removal_pending;
+    int removing, summon_initialized, initialized, combat_requested, was_in_battle, system_stage, removal_pending;
     Root owned, owner, system_task;
     uint64_t epoch;
     ULONGLONG next, deadline;
@@ -375,7 +375,7 @@ static int release_threats(Work *w,int boss);
 static int cancel_owned(Work *w);
 static void forget_summon(Work *w) {
     Context *c=w->c;
-    c->requested=0;c->removing=0;c->removal_pending=0;c->summon_initialized=0;c->initialized=0;c->combat_requested=0;c->system_stage=0;c->entity_id=0;
+    c->requested=0;c->removing=0;c->removal_pending=0;c->summon_initialized=0;c->initialized=0;c->combat_requested=0;c->was_in_battle=0;c->system_stage=0;c->entity_id=0;c->next_battle_request=0;
     c->wanted_config=0;c->wanted_level=0;c->wanted_owner_id=0;
     drop(w,&c->owned);drop(w,&c->owner);drop(w,&c->system_task);
     c->applied_attack_scale=0;c->next_cast=0;c->skill_cursor=0;
@@ -504,7 +504,7 @@ static int spawn(Work *w,int index,Obj *owner,Obj *owner_data) {
     Obj *result=invoke(w,create,NULL,args);int id=0;
     if(!scalar(w,result,"System.Int32",&id,4)||!id){drop(w,&c->owner);return fail(w,"native creation returned no entity id");}
     c->entity_id=id;c->wanted_config=c->sources[index].row.config;c->wanted_level=level;c->wanted_owner_id=owner_id;
-    c->requested=1;c->removing=0;c->summon_initialized=0;c->initialized=0;c->combat_requested=0;c->system_stage=0;c->removal_pending=0;c->deadline=GetTickCount64()+15000;
+    c->requested=1;c->removing=0;c->summon_initialized=0;c->initialized=0;c->combat_requested=0;c->was_in_battle=0;c->system_stage=0;c->removal_pending=0;c->next_battle_request=0;c->deadline=GetTickCount64()+15000;
     w->m.entity=id;w->m.level=0;w->m.target=0;w->m.hp=0;w->m.max_hp=0;
     w->m.state=ST_LOADING;return 1;
 }
@@ -627,10 +627,22 @@ static int combat_ready(Work *w,Obj *h) {
     Context *c=w->c;Obj *e=get(w,h,"get_entity",BW ".Entity");
     if(!e)return fail(w,"summon entity unavailable for combat");
     int battle=bool_get(w,e,"get_IsInBattle");if(w->error[0])return 0;
-    if(!c->combat_requested){
-        c->combat_requested=1;c->deadline=GetTickCount64()+15000;
-        if(!battle){get(w,e,"CutToBattle","System.Void");if(w->error[0])return 0;}
+    ULONGLONG now=GetTickCount64();
+    if(!battle){
+        if(c->was_in_battle){c->was_in_battle=0;c->deadline=now+15000;c->next_battle_request=0;}
+        if(!c->combat_requested){c->combat_requested=1;c->deadline=now+15000;c->next_battle_request=0;}
+        /* A battle can end when the current target dies. Retry the native
+         * transition at a bounded cadence so a later nearby target can be found. */
+        if(now>=c->next_battle_request){
+            c->next_battle_request=now+1000;
+            get(w,e,"CutToBattle","System.Void");if(w->error[0])return 0;
+        }
+        w->m.state=ST_LOADING;
+        if(now>c->deadline){c->deadline=now+15000;return fail(w,"native combat did not enter battle within 15 seconds; the summon stays active");}
+        return 0;
     }
+    c->was_in_battle=1;c->next_battle_request=0;
+    if(!c->combat_requested){c->combat_requested=1;c->deadline=now+15000;}
     /* Battle transition can replace native systems; initialize only after it. */
     if(battle){
         if(c->initialized){
@@ -687,7 +699,7 @@ static int has_threats(Context *c){for(int i=0;i<THREATS;i++)if(c->threats[i].ha
 static int previous_target(Work *w,Obj *stored,Obj **out) {
     if(!stored)return 0;
     int id=0;
-    if(!handle_entity_id(w,stored,&id)||id<=0)return 0;
+    if(!handle_entity_id(w,stored,&id)||id==0)return 0;
     Obj *live=entity(w,id);
     if(w->error[0])return 0;
     if(!live)return 0;
@@ -822,11 +834,13 @@ static int track(Work *w,Obj *owner,Obj *owner_data) {
         c->core->log(c->core->user,2,sv(detail));
         return fail(w,"summon config/level/camp/owner read-back mismatch; use Recall");
     }
-    if(!combat_ready(w,h))return !w->error[0];
-    w->m.state=ST_ACTIVE;w->m.checked=1;w->m.entity=c->entity_id;w->m.level=level;
     Obj *alive=get(w,d,"get_aliveProperty",BW ".AliveProperty");
     if(!scalar(w,get(w,alive,"get_hp","System.Single"),"System.Single",&w->m.hp,4)||!scalar(w,get(w,alive,"get_maxHp","System.Single"),"System.Single",&w->m.max_hp,4))return 0;
+    /* A dead initialized summon may never re-enter battle; settle its removal
+     * before combat readiness can defer this tick and retain the occupied slot. */
     if(!isfinite(w->m.hp)||w->m.hp<=0)return cancel_owned(w);
+    if(!combat_ready(w,h))return !w->error[0];
+    w->m.state=ST_ACTIVE;w->m.checked=1;w->m.entity=c->entity_id;w->m.level=level;
     if(!apply_attack_scale(w,alive))return 0;
     float origin[3];if(!vector(w,owner_data,origin))return 0;
     int n=0;Obj *list=all_monsters(w,&n),*best=NULL;float best_dist=35.0f*35.0f;
@@ -954,8 +968,8 @@ static CabbirdStatusV1 CABBIRD_CALL run_game(void *raw,const CabbirdIl2CppApiV1 
         /* A failed scan must not stall an active summon in the same slot, so it
          * is reported separately instead of poisoning the operation state. */
         int scanned=scan(w);
-        if(w->error[0]){copy(c->scan_error,sizeof(c->scan_error),w->error);w->error[0]=0;}
-        else {c->scan_error[0]=0;if(scanned)w->m.state=ST_SCANNED;}
+        if(w->error[0]){copy(c->scan_error,sizeof(c->scan_error),w->error);copy(w->m.scan_error,sizeof(w->m.scan_error),w->error);w->error[0]=0;}
+        else {c->scan_error[0]=0;w->m.scan_error[0]=0;if(scanned)w->m.state=ST_SCANNED;}
     }
     else if(w->command==CMD_RANDOM||w->command>=CMD_FIXED){
         if(c->ceiling<=0&&!level_ceiling(w))goto finish;
@@ -1299,6 +1313,6 @@ static CabbirdStatusV1 CABBIRD_CALL stop(void *raw,uint32_t deadline) {
 static void CABBIRD_CALL unload(void *raw) { Context *c=raw;if(c){for(int i=0;i<COMPANIONS-1;i++)if(c->companions[i])HeapFree(GetProcessHeap(),0,c->companions[i]);HeapFree(GetProcessHeap(),0,c);} }
 CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1 *d) {
     if(!d||d->struct_size<sizeof(*d)||d->api_major!=1)return status(1,"invalid descriptor");
-    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.8");
+    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.8+local.stability.2");
     d->on_load=load;d->on_start=start;d->on_stop=stop;d->on_unload=unload;d->on_update=update;d->on_draw=draw;return status(0,NULL);
 }

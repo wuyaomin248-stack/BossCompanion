@@ -1,6 +1,8 @@
 # Boss 随从使用说明
 
-**版本 0.1.8 · Cabbird 1.2.0 · Windows x64**
+**正式安装包 0.1.8 · 当前源码 0.1.8+local.stability.2 · Cabbird 1.2.0 · Windows x64**
+
+下方安装包为既有正式版。本次仅更新源码，稳定性修订需[自行构建](../BUILD.md)。
 
 [下载安装包](https://github.com/wuyaomin248-stack/BossCompanion/releases/download/v0.1.8/BossCompanion-0.1.8.zip) · [免责声明](../DISCLAIMER.md)
 
