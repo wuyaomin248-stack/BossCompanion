@@ -15,7 +15,7 @@ python BossCompanion/build.py
 
 输出：`BossCompanion/out/BossCompanion/`。只将该目录复制到宿主的 `Cabbird/plugins/`。
 
-脚本以 `-Wall -Wextra -Werror` 严格编译，检查 x64 PE、公开导出、系统导入、无静态 TLS、本地化及版本一致性。使用固定 ImageBase 和无时间戳链接；同一源码和工具链可用于复现 DLL。当前 `main` 为 `0.1.8+local.stability.2`，与正式 Release 的 `0.1.8` 源码及 DLL 不同。
+脚本以 `-Wall -Wextra -Werror` 严格编译，检查 x64 PE、公开导出、系统导入、无静态 TLS、本地化及版本一致性。使用固定 ImageBase 和无时间戳链接；同一源码和工具链可用于复现 DLL。当前 `main` 为 `0.1.8+local.preload.1`，与正式 Release 的 `0.1.8` 源码及 DLL 不同。
 
 运行当前源码的离线回归：
 
@@ -23,6 +23,6 @@ python BossCompanion/build.py
 python BossCompanion/tests/run.py
 ```
 
-该命令执行 12 组夹具（包括死亡随从生命检查的 5 个场景），结果写入 `BossCompanion/out/tests/result.json`。测试会调用生产代码并核对源码 SHA-256 保持不变，不连接游戏；详见[测试说明](BossCompanion/tests/README.md)。
+该命令执行 12 组夹具（包括死亡随从生命检查、加载中召回、单次与四槽位停用、取消拒绝和接口缺失保护），结果写入 `BossCompanion/out/tests/result.json`。测试会调用生产代码并核对源码 SHA-256 保持不变，不连接游戏；详见[测试说明](BossCompanion/tests/README.md)。
 
 发布构建使用 Python 3.11.9、MinGW-w64 GCC 16.2.0。本仓库带构建所需的 [Cabbird v1.2.0](https://github.com/CabbirdAP/Cabbird/tree/v1.2.0) 公开 SDK 头文件，独立构建无需游戏文件、个人配置或运行日志。`build.py` 的 `live_combat: not_verified` 表示构建脚本不执行游戏内战斗验收。

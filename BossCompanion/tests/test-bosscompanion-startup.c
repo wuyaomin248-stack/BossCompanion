@@ -37,12 +37,27 @@ static Cls bool_class={{"System.Boolean"},NULL,0};
 static Obj system_task={&task_class,NULL,0},system_awaiter={&awaiter_class,NULL,0};
 static int task_complete,task_results;
 static Method scan_manager_methods[]={{"get_ControllingHeroEntity",&th,1,0,{NULL},44}};
+/* Native PreloadComponent.Cancel only cancels token sources. The public setter
+ * sets cancelPreload and propagates cancellation; the manager can retain the
+ * cancelled component until its own asynchronous cleanup finishes. */
+static Method preload_methods[]={
+    {"Cancel",&tv,0,0,{NULL},45},
+    {"get_cancelPreload",&tb,0,0,{NULL},46},
+    {"set_cancelPreload",&tv,0,1,{&tb},47}
+};
+static Cls preload_class={{BW ".PreloadComponent"},preload_methods,COUNT(preload_methods)};
+static Obj preload={&preload_class,NULL,0};
+static int preload_present,cancel_flag,private_cancels,public_cancels,reject_cancel;
 static Obj *CABBIRD_CALL cleanup_call(const Method *m,void *self,void **args,Obj **ex){
     *ex=NULL;
     if(m->op==40){assert(self==&system_task);return &system_awaiter;}
     if(m->op==41||m->op==43){Obj *b=boxed(m->op==43?1:task_complete);b->klass=&bool_class;return b;}
     if(m->op==42){assert(self==&system_awaiter);++task_results;return NULL;}
     if(m->op==44){assert(!self);return &handle;}
+    if(m->op==6){assert(!self&&*(int*)args[0]==100732);return preload_present?&preload:NULL;}
+    if(m->op==45){assert(self==&preload);++private_cancels;return NULL;}
+    if(m->op==46){assert(self==&preload);Obj *b=boxed(cancel_flag);b->klass=&bool_class;return b;}
+    if(m->op==47){assert(self==&preload&&*(unsigned char*)args[0]==1);++public_cancels;if(!reject_cancel)cancel_flag=1;return NULL;}
     return call(m,self,args,ex);
 }
 int main(void){
@@ -94,5 +109,35 @@ int main(void){
     c.model.state=ST_SCANNED;c.model.error[0]=0;c.model.scan_error[0]=0;c.next=0;
     update_one(&c,0,CMD_SCAN);
     assert(c.model.scan_error[0]&&strstr(c.model.scan_error,"required method shape")&&!c.model.error[0]);
-    puts("startup metadata recovery, quiet polling, exact errors, cleanup ownership and immediate scan-error publication passed");return 0;
+    /* The captured failure retained a cancelled preload in GetPreloadComponent.
+     * Recall and the one-shot host stop callback must use native acknowledgement,
+     * not dictionary removal, while preserving ownership on a refused cancel. */
+    mc.methods=mm;mc.count=COUNT(mm);dc.methods=dm;dc.count=COUNT(dm);
+    present=0;preload_present=1;removals=0;
+    Context pending={0};pending.core=&core;pending.runtime=&service;
+    pending.requested=1;pending.entity_id=100732;pending.owner=&ent;
+    w=(Work){0};w.c=&pending;w.a=&live_api;w.manager=&mc;
+    assert(cancel_owned(&w)&&cancel_flag&&public_cancels==1&&private_cancels==0);
+    assert(pending.requested&&pending.removing&&pending.owner==&ent&&preload_present);
+    release_to(&w,0);
+    assert(settle_removal(&w,NULL)&&!pending.requested&&!pending.owner&&preload_present);
+    release_to(&w,0);
+    cancel_flag=0;pending.requested=1;pending.entity_id=100732;pending.owner=&ent;
+    assert(OK(cleanup_one(&pending))&&cancel_flag&&!pending.requested&&!pending.owner&&preload_present);
+    Context group={0};group.core=&core;group.runtime=&service;group.count=9;
+    for(int i=0;i<COMPANIONS;i++){
+        Context *v=prepare_companion(&group,i);assert(v);
+        v->requested=1;v->entity_id=100732;v->owner=&ent;
+    }
+    int before=public_cancels;assert(OK(cleanup(&group)));
+    assert(public_cancels==before+COMPANIONS&&companion_count(&group)==0&&group.count==9&&removals==0&&private_cancels==0);
+    for(int i=1;i<COMPANIONS;i++)HeapFree(GetProcessHeap(),0,companion_at(&group,i));
+    reject_cancel=1;cancel_flag=0;
+    pending.requested=1;pending.entity_id=100732;pending.owner=&ent;
+    assert(!OK(cleanup_one(&pending))&&pending.requested&&pending.owner==&ent&&!cancel_flag);
+    reject_cancel=0;preload_class.count=1;
+    assert(!OK(cleanup_one(&pending))&&pending.requested&&pending.owner==&ent);
+    preload_class.count=COUNT(preload_methods);
+    assert(OK(cleanup_one(&pending))&&!pending.requested&&!pending.owner);
+    puts("startup recovery, exact errors, async-system ownership, scan errors, preload recall, one-shot/four-slot stop and rejected cancellation passed");return 0;
 }

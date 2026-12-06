@@ -5,7 +5,7 @@
   "description": "Experimental native boss companion using learned world-boss creation records and the highest configured world monster level",
   "author": "Local",
   "license": "AGPL-3.0-only",
-  "version": "0.1.8+local.stability.2",
+  "version": "0.1.8+local.preload.1",
   "entry": "plugin.dll",
   "api": {
     "major": 1,

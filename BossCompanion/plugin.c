@@ -393,7 +393,9 @@ static int settle_removal(Work *w,Obj *h) {
     if(h)return 1;
     const char *p[]={"System.Int32"};void *args[]={&c->entity_id};
     Obj *pre=invoke(w,method(w,w->manager,"GetPreloadComponent",BW ".PreloadComponent",1,1,p),NULL,args);
-    if(pre||w->error[0])return !w->error[0];
+    if(w->error[0])return 0;
+    /* Native cancellation is acknowledged before the manager retires its entry. */
+    if(pre&&!bool_get(w,pre,"get_cancelPreload"))return !w->error[0];
     forget_summon(w);return 1;
 }
 static int cancel_owned(Work *w) {
@@ -423,7 +425,14 @@ static int cancel_owned(Work *w) {
     if(!h) {
         Obj *pre=invoke(w,method(w,w->manager,"GetPreloadComponent",BW ".PreloadComponent",1,1,p),NULL,args);
         if(w->error[0])return 0;
-        if(pre){get(w,pre,"Cancel","System.Void");if(w->error[0])return 0;}
+        if(pre){
+            /* The private Cancel only disposes token sources. The public setter
+             * also marks the request cancelled and propagates to child preloads. */
+            const char *bp[]={"System.Boolean"};unsigned char yes=1;void *ba[]={&yes};
+            invoke(w,method(w,w->a->il2cpp_object_get_class(pre),"set_cancelPreload","System.Void",0,1,bp),pre,ba);
+            if(w->error[0])return 0;
+            if(!bool_get(w,pre,"get_cancelPreload"))return fail(w,"native preload cancellation was not acknowledged");
+        }
     } else {
         invoke(w,method(w,w->manager,"RemoveEntityWithEntityId","System.Void",1,1,p),NULL,args);
         if(w->error[0])return 0;
@@ -886,6 +895,9 @@ static int audit_bindings(Work *w) {
     if(!method(w,w->manager,"CreateMonsterEntity","System.Int32",1,5,cp))return fail(w,"binding: CreateMonsterEntity");
     if(!method(w,w->manager,"GetEntity",HANDLE,1,1,ip))return fail(w,"binding: GetEntity");
     if(!method(w,w->manager,"GetPreloadComponent",BW ".PreloadComponent",1,1,ip))return fail(w,"binding: GetPreloadComponent");
+    Cls *preload=klass(w,BW,"PreloadComponent");
+    if(!method(w,preload,"set_cancelPreload","System.Void",0,1,bp))return fail(w,"binding: PreloadComponent.set_cancelPreload");
+    if(!method(w,preload,"get_cancelPreload","System.Boolean",0,0,NULL))return fail(w,"binding: PreloadComponent.cancelPreload");
     if(!method(w,w->manager,"RemoveEntityWithEntityId","System.Void",1,1,ip))return fail(w,"binding: RemoveEntityWithEntityId");
     if(!method(w,w->manager,"get_ControllingHeroEntity",HANDLE,1,0,NULL))return fail(w,"binding: ControllingHeroEntity");
     if(!method(w,w->manager,"GetAllMonsters",MONSTERS,1,0,NULL))return fail(w,"binding: GetAllMonsters");
@@ -912,7 +924,7 @@ static int audit_bindings(Work *w) {
     if(!method(w,ai,"SetBehaviorTreeTarget","System.Void",0,1,hp))return fail(w,"binding: AIProperty.SetBehaviorTreeTarget");
     const char *bits[]={"System.Int32"};
     if(!method(w,klass(w,"System","BitConverter"),"Int32BitsToSingle","System.Single",1,1,bits))return fail(w,"binding: BitConverter.Int32BitsToSingle");
-    w->c->core->log(w->c->core->user,1,sv("BossCompanion binding audit passed (25 signatures); no entity creation requested"));
+    w->c->core->log(w->c->core->user,1,sv("BossCompanion binding audit passed (27 signatures); no entity creation requested"));
     return 1;
 }
 static CabbirdStatusV1 CABBIRD_CALL run_game(void *raw,const CabbirdIl2CppApiV1 *a) {
@@ -939,7 +951,9 @@ static CabbirdStatusV1 CABBIRD_CALL run_game(void *raw,const CabbirdIl2CppApiV1 
             else {
                 const char *p[]={"System.Int32"};void *args[]={&c->entity_id};
                 Obj *pre=invoke(w,method(w,w->manager,"GetPreloadComponent",BW ".PreloadComponent",1,1,p),NULL,args);
-                if(pre)fail(w,"summon preload has not been cancelled");
+                /* Native-owned loading may retire its dictionary entry later;
+                 * spawn passes no plugin callback and cancellation is read back. */
+                if(pre&&!bool_get(w,pre,"get_cancelPreload"))fail(w,"summon preload has not been cancelled");
             }
         }
         if(c->system_task)fail(w,"native system initialization is pending; recall before disabling");
@@ -1313,6 +1327,6 @@ static CabbirdStatusV1 CABBIRD_CALL stop(void *raw,uint32_t deadline) {
 static void CABBIRD_CALL unload(void *raw) { Context *c=raw;if(c){for(int i=0;i<COMPANIONS-1;i++)if(c->companions[i])HeapFree(GetProcessHeap(),0,c->companions[i]);HeapFree(GetProcessHeap(),0,c);} }
 CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1 *d) {
     if(!d||d->struct_size<sizeof(*d)||d->api_major!=1)return status(1,"invalid descriptor");
-    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.8+local.stability.2");
+    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.8+local.preload.1");
     d->on_load=load;d->on_start=start;d->on_stop=stop;d->on_unload=unload;d->on_update=update;d->on_draw=draw;return status(0,NULL);
 }
