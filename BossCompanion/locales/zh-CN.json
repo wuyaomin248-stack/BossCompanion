@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "messages": {
+    "window.title": "Boss 随从 · 实验版",
+    "plugin.description": "读取世界 Boss 后自动保存召唤记录，支持跨重启召唤与召回",
+    "action.scan": "读取附近 Boss",
+    "action.random": "随机召唤已记录 Boss",
+    "action.recall": "全部召回 / 取消召唤",
+    "action.fixed": "召唤 {0}（#{1}）",
+    "pool.empty": "靠近世界 Boss 读取一次，之后可从保存记录召唤",
+    "pool.summary": "已记录 Boss {0} 种 | 世界表最高怪物等级 {1}",
+    "error.operation": "操作失败，具体原因见下方",
+    "error.world": "请进入大世界后操作",
+    "state.loading": "正在初始化 Boss 战斗系统，可点击召回取消",
+    "summon.readback": "实体 {0} | 等级 {1} | 生命 {2} | 攻击目标 {3}",
+    "state.removing": "正在召回，完成后可再次召唤",
+    "error.save": "Boss 记录保存失败，正在自动重试",
+    "summon.count": "每次召唤数量（1–4）",
+    "summon.attack": "召唤物攻击倍率（1–100）",
+    "summon.aggro": "敌人优先攻击召唤 Boss",
+    "error.capacity": "最多同时存在 4 个随从，请先召回或减少每次数量",
+    "error.allocation": "随从分配失败，请减少本次数量后重试",
+    "error.aggro": "敌人攻击目标更新失败，请查看运行日志",
+    "error.scan": "读取附近 Boss 失败，请查看运行日志"
+  }
+}

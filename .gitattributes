@@ -1,0 +1,5 @@
+# Preserve corresponding-source bytes across checkouts.
+* -text
+# Original package JSON uses CRLF; retain its bytes and check actual whitespace.
+BossCompanion/manifest.json whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+BossCompanion/locales/zh-CN.json whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
