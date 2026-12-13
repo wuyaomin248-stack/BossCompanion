@@ -16,10 +16,10 @@
     "summon.readback": "实体 {0} | 等级 {1} | 生命 {2} | 攻击目标 {3}",
     "state.removing": "正在召回，完成后可再次召唤",
     "error.save": "Boss 记录保存失败，正在自动重试",
-    "summon.count": "每次召唤数量（1–4）",
+    "summon.count": "每次召唤数量（1–8）",
     "summon.attack": "召唤物攻击倍率（1–100）",
     "summon.aggro": "敌人优先攻击召唤 Boss",
-    "error.capacity": "最多同时存在 4 个随从，请先召回或减少每次数量",
+    "error.capacity": "最多同时存在 8 个随从，请先召回或减少每次数量",
     "error.allocation": "随从分配失败，请减少本次数量后重试",
     "error.aggro": "敌人攻击目标更新失败，请查看运行日志",
     "error.scan": "读取附近 Boss 失败，请查看运行日志"

@@ -19,7 +19,7 @@
 #define COUNT(x) (sizeof(x) / sizeof((x)[0]))
 #define OK(x) ((x).code == CABBIRD_STATUS_V1_OK)
 #define CAPACITY 48
-#define COMPANIONS 4
+#define COMPANIONS 8
 #define THREATS 128
 
 typedef CabbirdIl2CppObjectV1 Obj;
@@ -773,25 +773,75 @@ static int assist_skill(Work *w,Obj *h,Obj *d,Obj *target){
     Obj *e=get(w,h,"get_entity",BW ".Entity"),*system=find_system(w,e,BW ".AliveSkillSystem");
     if(!system)return fail(w,"local skill system unavailable for skill selection");
     Obj *current=get(w,system,"GetCurrentSkillPlayer",BW ".SkillPlayer");
-    if(current&&bool_get(w,current,"IsInSkill")){c->next_cast=now+500;return !w->error[0];}
+    int busy=current&&bool_get(w,current,"IsInSkill");if(w->error[0])return 0;
+    if(busy){c->next_cast=now+500;return 1;}
     Obj *property=get(w,d,"get_skillProperty",BW ".SkillProperty"),*skills=get(w,property,"get_skills","System.Collections.Generic.List<" BW ".SkillProperty.Skill>");int n=0;
     if(!skills||!int_get(w,skills,"get_Count",&n)||n<0||n>256)return fail(w,"native summon skill list unavailable");
-    c->next_cast=now+3000;
+    /* An unavailable skill should be reconsidered on the next tracking tick. */
+    c->next_cast=now+500;
     const char *ip[]={"System.Int32"},*cp[]={BW ".SkillProperty.Skill",BW ".AliveData"},*castp[]={HANDLE,"System.Int32","System.Boolean"};
-    Cls *utility=klass(w,BW,"SkillUtility");
+    Cls *utility=klass(w,BW,"SkillUtility");int best_id=0,best_index=0,best_priority=0;
     for(int j=0;j<n;j++){
         size_t mark=w->root_count;int index=(c->skill_cursor+j)%n,id=0,priority=0;void *ia[]={&index};
         Obj *skill=invoke(w,method(w,w->a->il2cpp_object_get_class(skills),"get_Item",BW ".SkillProperty.Skill",0,1,ip),skills,ia);
         if(!skill||!int_get(w,skill,"get_id",&id)||!int_get(w,skill,"get_aiCastPriority",&priority))return 0;
-        if(id<=0||priority<=0||bool_get(w,skill,"get_isPassive")||!bool_get(w,skill,"Ready")){release_to(w,mark);if(w->error[0])return 0;continue;}
+        if(id<=0||priority<=best_priority||bool_get(w,skill,"get_isPassive")||!bool_get(w,skill,"Ready")){release_to(w,mark);if(w->error[0])return 0;continue;}
+        if(w->error[0])return 0;
         void *ca[]={skill,d};unsigned char allowed=0;
         if(!scalar(w,invoke(w,method(w,utility,"CanReleaseSkill","System.Boolean",1,2,cp),NULL,ca),"System.Boolean",&allowed,1))return 0;
-        if(!allowed){release_to(w,mark);continue;}
-        unsigned char no=0;void *args[]={argument(w,h),&id,&no};
+        if(allowed){best_id=id;best_index=index;best_priority=priority;}
+        release_to(w,mark);
+    }
+    if(best_id){
+        unsigned char no=0;void *args[]={argument(w,h),&best_id,&no};
         invoke(w,method(w,utility,"CastSkill","System.Void",1,3,castp),NULL,args);if(w->error[0])return 0;
-        c->skill_cursor=(index+1)%n;char line[160];snprintf(line,sizeof(line),"BossCompanion skill request entity=%d skill=%d native_conditions=passed",c->entity_id,id);c->core->log(c->core->user,1,sv(line));release_to(w,mark);break;
+        c->next_cast=now+1000;c->skill_cursor=(best_index+1)%n;
+        char line[192];snprintf(line,sizeof(line),"BossCompanion skill request entity=%d skill=%d priority=%d native_conditions=passed",c->entity_id,best_id,best_priority);c->core->log(c->core->user,1,sv(line));
     }
     return !w->error[0];
+}
+
+static int target_candidate(Work *w,Obj *target,Obj *self,Obj *camp,const Method *is_enemy,const float owner_at[3],const float self_at[3],float radius,float *distance){
+    if(!target||target==self)return 0;
+    Obj *d=entity_data(w,target);if(!d||!bool_get(w,d,"get_active")||bool_get(w,d,"get_isWaitDelete"))return 0;
+    float at[3];if(!vector(w,d,at))return 0;
+    float dx=at[0]-owner_at[0],dy=at[1]-owner_at[1],dz=at[2]-owner_at[2];
+    if(dx*dx+dy*dy+dz*dz>radius*radius)return 0;
+    Obj *alive=get(w,d,"get_aliveProperty",BW ".AliveProperty");float hp=0;
+    if(!alive||!scalar(w,get(w,alive,"get_hp","System.Single"),"System.Single",&hp,4)||!isfinite(hp)||hp<=0)return 0;
+    Obj *tc=get(w,d,"get_campType",BW ".ECampType");if(!tc)return 0;
+    void *args[]={argument(w,camp),argument(w,tc)};unsigned char hostile=0;
+    if(!scalar(w,invoke(w,is_enemy,NULL,args),"System.Boolean",&hostile,1)||!hostile)return 0;
+    dx=at[0]-self_at[0];dy=at[1]-self_at[1];dz=at[2]-self_at[2];*distance=dx*dx+dy*dy+dz*dz;
+    return isfinite(*distance);
+}
+static Obj *choose_target(Work *w,Obj *h,Obj *d,Obj *owner_data){
+    float owner_at[3],self_at[3],distance=0;
+    if(!vector(w,owner_data,owner_at)||!vector(w,d,self_at)){fail(w,"combat positions unavailable");return NULL;}
+    Obj *camp=get(w,d,"get_campType",BW ".ECampType");const char *ep[]={BW ".ECampType",BW ".ECampType"};
+    const Method *is_enemy=method(w,klass(w,BW,"LockUtility"),"IsEnemy","System.Boolean",1,2,ep);
+    if(!camp||!is_enemy){fail(w,"native hostility predicate unavailable");return NULL;}
+    /* Optional on older clients; never dereference a cached player target id. */
+    const Method *lock=method(w,w->a->il2cpp_object_get_class(owner_data),"get_lockTarget",HANDLE,0,0,NULL);
+    Obj *preferred=lock?invoke(w,lock,owner_data,NULL):NULL;
+    if(target_candidate(w,preferred,h,camp,is_enemy,owner_at,self_at,35.0f,&distance))return preferred;
+    if(w->error[0])return NULL;
+    /* Retaining a live target avoids oscillation and repeated full-list scans.
+     * A 45m leash tolerates movement near the 35m acquisition boundary. */
+    if(w->m.target){
+        Obj *current=entity(w,w->m.target);
+        if(target_candidate(w,current,h,camp,is_enemy,owner_at,self_at,45.0f,&distance))return current;
+        if(w->error[0])return NULL;
+    }
+    int n=0;Obj *list=all_monsters(w,&n),*best=NULL;float best_dist=INFINITY;
+    if(!list){fail(w,"monster collection unavailable for targeting");return NULL;}
+    for(int i=0;i<n;i++){
+        size_t mark=w->root_count;Obj *candidate=item(w,list,i);
+        if(target_candidate(w,candidate,h,camp,is_enemy,owner_at,self_at,35.0f,&distance)&&distance<best_dist){best=candidate;best_dist=distance;}
+        release_to(w,mark);if(w->error[0])return NULL;
+    }
+    /* EntityHandle references remain reachable through the rooted monster list. */
+    return best;
 }
 
 static int track(Work *w,Obj *owner,Obj *owner_data) {
@@ -851,29 +901,7 @@ static int track(Work *w,Obj *owner,Obj *owner_data) {
     if(!combat_ready(w,h))return !w->error[0];
     w->m.state=ST_ACTIVE;w->m.checked=1;w->m.entity=c->entity_id;w->m.level=level;
     if(!apply_attack_scale(w,alive))return 0;
-    float origin[3];if(!vector(w,owner_data,origin))return 0;
-    int n=0;Obj *list=all_monsters(w,&n),*best=NULL;float best_dist=35.0f*35.0f;
-    const char *ep[]={BW ".ECampType",BW ".ECampType"};
-    const Method *is_enemy=method(w,klass(w,BW,"LockUtility"),"IsEnemy","System.Boolean",1,2,ep);
-    if(!is_enemy)return fail(w,"native hostility predicate unavailable");
-    for(int i=0;list&&i<n;i++) {
-        size_t mark=w->root_count;Obj *target=item(w,list,i);if(!target||target==h){release_to(w,mark);continue;}
-        Obj *td=entity_data(w,target);if(!td||!bool_get(w,td,"get_active")||bool_get(w,td,"get_isWaitDelete")){release_to(w,mark);continue;}
-        Obj *target_alive=get(w,td,"get_aliveProperty",BW ".AliveProperty");float target_hp=0;
-        if(!target_alive||!scalar(w,get(w,target_alive,"get_hp","System.Single"),"System.Single",&target_hp,4))return 0;
-        if(!isfinite(target_hp)||target_hp<=0){release_to(w,mark);continue;}
-        Obj *tc=get(w,td,"get_campType",BW ".ECampType");
-        if(!tc)return 0;
-        void *args[]={w->a->il2cpp_object_unbox(camp),w->a->il2cpp_object_unbox(tc)};unsigned char hostile=0;
-        if(!scalar(w,invoke(w,is_enemy,NULL,args),"System.Boolean",&hostile,1))return 0;
-        float at[3];
-        if(hostile&&vector(w,td,at)){
-            float dx=at[0]-origin[0],dy=at[1]-origin[1],dz=at[2]-origin[2],dist=dx*dx+dy*dy+dz*dz;
-            if(dist<best_dist){best_dist=dist;best=target;}
-        }
-        /* EntityHandle is a reference type, strongly reachable from the rooted monster list. */
-        release_to(w,mark);
-    }
+    Obj *best=choose_target(w,h,d,owner_data);if(w->error[0])return 0;
     if(!combat_target(w,d,best))return 0;
     w->m.target=0;if(best){Obj *td=entity_data(w,best);if(!int_get(w,td,"get_entityId",&w->m.target))return 0;}
     if(!assist_skill(w,h,d,best))return 0;
@@ -1079,7 +1107,7 @@ done:
 }
 
 #define SETTINGS "summon-settings"
-static const char settings_schema[]="{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"count\",\"attackScale\",\"drawAggro\"],\"properties\":{\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"attackScale\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100},\"drawAggro\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":1}}}";
+static const char settings_schema[]="{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"count\",\"attackScale\",\"drawAggro\"],\"properties\":{\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":8},\"attackScale\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100},\"drawAggro\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":1}}}";
 static int load_settings(Context *c){
     char text[512];size_t n=sizeof(text);uint32_t version=0;CabbirdGenerationHandleV1 doc={0};
     CabbirdStatusV1 r=c->config->read(c->config->user,sv(SETTINGS),&version,(CabbirdMutableByteSpanV1){(uint8_t*)text,n},&n);
@@ -1237,12 +1265,12 @@ static void CABBIRD_CALL draw(void *raw,const CabbirdUiServiceV1 *ui) {
         if(TryAcquireSRWLockShared(&c->lock)){c->render=c->model;c->render_save_failed=c->save_failed;c->render_action_error=c->action_error;ReleaseSRWLockShared(&c->lock);}
         Model *m=&c->render;char setting_label[128];uint32_t amount,scale;int aggro;
         AcquireSRWLockShared(&c->lock);amount=(uint32_t)c->batch_count;scale=(uint32_t)c->attack_scale;aggro=c->draw_aggro;ReleaseSRWLockShared(&c->lock);
-        tr(c,"summon.count","Summons per click (1-4)",NULL,0,setting_label,sizeof(setting_label));int changed=ui->input_uint32(ui->user,sv(setting_label),&amount,1,1);
+        tr(c,"summon.count","Summons per click (1-8)",NULL,0,setting_label,sizeof(setting_label));int changed=ui->input_uint32(ui->user,sv(setting_label),&amount,1,1);
         tr(c,"summon.attack","Companion ATK multiplier (1-100)",NULL,0,setting_label,sizeof(setting_label));changed|=ui->input_uint32(ui->user,sv(setting_label),&scale,1,10);
         tr(c,"summon.aggro","Enemies prioritize companions",NULL,0,setting_label,sizeof(setting_label));changed|=ui->checkbox(ui->user,sv(setting_label),&aggro);
         if(changed){if(amount<1)amount=1;if(amount>COMPANIONS)amount=COMPANIONS;if(scale<1)scale=1;if(scale>100)scale=100;AcquireSRWLockExclusive(&c->lock);c->batch_count=(int)amount;c->attack_scale=(int)scale;c->draw_aggro=aggro!=0;++c->settings_revision;ReleaseSRWLockExclusive(&c->lock);}
         if(m->scan_error[0]){label(c,"error.scan","Reading nearby bosses failed");ui->text(ui->user,sv(m->scan_error));}
-        if(c->render_action_error==1)label(c,"error.capacity","At most four companions; recall them or reduce summons per click");
+        if(c->render_action_error==1)label(c,"error.capacity","At most eight companions; recall them or reduce summons per click");
         else if(c->render_action_error==2)label(c,"pool.empty","Approach a world boss once to add it to the saved pool");
         else if(c->render_action_error==3)label(c,"error.allocation","Companion allocation failed; try summoning fewer");
         if(m->aggro_failed)label(c,"error.aggro","Enemy targeting update failed; see the runtime log");
@@ -1327,6 +1355,6 @@ static CabbirdStatusV1 CABBIRD_CALL stop(void *raw,uint32_t deadline) {
 static void CABBIRD_CALL unload(void *raw) { Context *c=raw;if(c){for(int i=0;i<COMPANIONS-1;i++)if(c->companions[i])HeapFree(GetProcessHeap(),0,c->companions[i]);HeapFree(GetProcessHeap(),0,c);} }
 CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1 *d) {
     if(!d||d->struct_size<sizeof(*d)||d->api_major!=1)return status(1,"invalid descriptor");
-    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.8+local.preload.1");
+    d->api_minor=0;d->id=sv("local.boss-companion");d->name=sv("Boss Companion");d->author=sv("Local");d->version=sv("0.1.9+local.squad.1");
     d->on_load=load;d->on_start=start;d->on_stop=stop;d->on_unload=unload;d->on_update=update;d->on_draw=draw;return status(0,NULL);
 }

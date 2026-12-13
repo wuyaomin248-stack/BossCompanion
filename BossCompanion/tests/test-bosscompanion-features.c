@@ -8,7 +8,7 @@
 #include "production-under-test.h"
 
 struct CabbirdIl2CppTypeV1 { const char *name; };
-struct CabbirdMethodInfoV1 { const char *name; const CabbirdIl2CppTypeV1 *ret; unsigned stat,argc; const CabbirdIl2CppTypeV1 *params[2]; int op; };
+struct CabbirdMethodInfoV1 { const char *name; const CabbirdIl2CppTypeV1 *ret; unsigned stat,argc; const CabbirdIl2CppTypeV1 *params[3]; int op; };
 struct CabbirdFieldInfoV1 { const char *name; CabbirdIl2CppTypeV1 *type; unsigned flags; };
 struct CabbirdIl2CppClassV1 { CabbirdIl2CppTypeV1 type; const Method *methods; size_t count; };
 struct CabbirdIl2CppObjectV1 { Cls *klass; Obj *link; int number; };
@@ -181,7 +181,12 @@ static void check_batch(void){
   assert(third&&fourth&&third!=fourth&&third!=second);
   second->requested=1;third->requested=1;fourth->requested=1;first->requested=1;
   assert(companion_count(&c)==4);
-  assert(!prepare_companion(&c,4)&&!prepare_companion(&c,-1));
+  for(int slot=4;slot<8;slot++){
+    Context *next=prepare_companion(&c,slot);assert(next&&next->parent==&c&&next->slot==slot);
+    assert(next->sources[0].row.config==400070&&!next->owned&&!next->system_task);next->requested=1;
+  }
+  assert(companion_count(&c)==8&&!prepare_companion(&c,8)&&!prepare_companion(&c,-1));
+  for(int slot=1;slot<8;slot++)HeapFree(GetProcessHeap(),0,companion_at(&c,slot));
   ++groups;
 }
 static void check_attack_scale(void){

@@ -139,5 +139,5 @@ int main(void){
     assert(!OK(cleanup_one(&pending))&&pending.requested&&pending.owner==&ent);
     preload_class.count=COUNT(preload_methods);
     assert(OK(cleanup_one(&pending))&&!pending.requested&&!pending.owner);
-    puts("startup recovery, exact errors, async-system ownership, scan errors, preload recall, one-shot/four-slot stop and rejected cancellation passed");return 0;
+    puts("startup recovery, exact errors, async-system ownership, scan errors, preload recall, one-shot/eight-slot stop and rejected cancellation passed");return 0;
 }

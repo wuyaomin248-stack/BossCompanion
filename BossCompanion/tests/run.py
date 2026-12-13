@@ -25,6 +25,7 @@ CASES = [
     ("control", "test-bosscompanion-control.c", []),
     ("features", "test-bosscompanion-features.c", []),
     ("health-before-combat", "test-bosscompanion-health.c", []),
+    ("tactics", "test-bosscompanion-tactics.c", []),
 ]
 
 

@@ -43,10 +43,12 @@ static CabbirdStatusV1 CABBIRD_CALL public_write(void *u,CabbirdStringViewV1 key
 typedef struct SettingsDocument {const char *text;double values[3];unsigned members;} SettingsDocument;
 static const SettingsDocument settings_documents[]={
     {"{\"count\":3,\"attackScale\":25,\"drawAggro\":0}",{3,25,0},7},
-    {"{\"count\":4,\"attackScale\":1,\"drawAggro\":0}",{4,1,0},7},
+    {"{\"count\":8,\"attackScale\":1,\"drawAggro\":0}",{8,1,0},7},
     {"{\"count\":1,\"attackScale\":100,\"drawAggro\":1}",{1,100,1},7},
-    {"{\"count\":0,\"attackScale\":10,\"drawAggro\":1}",{0,10,1},7},
+    {"{\"count\":4,\"attackScale\":50,\"drawAggro\":1}",{4,50,1},7},
     {"{\"count\":5,\"attackScale\":10,\"drawAggro\":1}",{5,10,1},7},
+    {"{\"count\":0,\"attackScale\":10,\"drawAggro\":1}",{0,10,1},7},
+    {"{\"count\":9,\"attackScale\":10,\"drawAggro\":1}",{9,10,1},7},
     {"{\"count\":1,\"attackScale\":0,\"drawAggro\":1}",{1,0,1},7},
     {"{\"count\":1,\"attackScale\":101,\"drawAggro\":1}",{1,101,1},7},
     {"{\"count\":1,\"attackScale\":10,\"drawAggro\":2}",{1,10,2},7},
@@ -79,7 +81,7 @@ static int CABBIRD_CALL public_button(void *u,CabbirdStringViewV1 text,float wid
 static void CABBIRD_CALL public_separator(void *u){(void)u;}
 static int CABBIRD_CALL public_input(void *u,CabbirdStringViewV1 text,uint32_t *value,uint32_t step,uint32_t fast){
     (void)u;++input_calls;assert(value&&step==1);
-    if(view_is(text,"Summons per click (1-4)")){assert(fast==1);if(ui_change)*value=desired_count;}
+    if(view_is(text,"Summons per click (1-8)")){assert(fast==1);if(ui_change)*value=desired_count;}
     else {assert(view_is(text,"Companion ATK multiplier (1-100)")&&fast==10);if(ui_change)*value=desired_scale;}
     return ui_change;
 }
@@ -133,9 +135,17 @@ static int service_contracts(CabbirdPluginDescriptorV1 *d){
     reset_public();settings_document=settings_documents[0].text;library_document="{\"bosses\":[]}";raw=NULL;
     assert(OK(d->on_load(&host,&raw))&&raw);c=raw;
     assert(c->batch_count==3&&c->attack_scale==25&&c->draw_aggro==0&&settings_reads==1&&library_reads==2&&json_parses==2&&!json_live&&!write_attempts);d->on_unload(c);++groups;
+    /* Old four-companion settings and the new eight-companion maximum load
+     * without writing, so upgrading preserves the player's existing values. */
+    assert(strstr(schema_documents[1],"\"maximum\":8"));
+    for(size_t i=1;i<5;i++){
+        reset_public();settings_document=settings_documents[i].text;raw=NULL;
+        assert(OK(d->on_load(&host,&raw))&&raw);c=raw;
+        assert(c->batch_count==(int)settings_documents[i].values[0]&&c->attack_scale==(int)settings_documents[i].values[1]&&c->draw_aggro==(int)settings_documents[i].values[2]&&!write_attempts&&!json_live);d->on_unload(c);
+    }
     /* Parsing, missing-member, integer, range, version and buffer failures must
      * retain the existing file; Load must never write a replacement/default. */
-    for(size_t i=3;i<COUNT(settings_documents);i++){reset_public();settings_document=settings_documents[i].text;raw=(void*)1;CabbirdStatusV1 r=d->on_load(&host,&raw);assert(!OK(r)&&!raw&&view_is(r.message,"saved summon settings are invalid; existing file retained")&&!json_live&&!library_reads&&!write_attempts);}
+    for(size_t i=5;i<COUNT(settings_documents);i++){reset_public();settings_document=settings_documents[i].text;raw=(void*)1;CabbirdStatusV1 r=d->on_load(&host,&raw);assert(!OK(r)&&!raw&&view_is(r.message,"saved summon settings are invalid; existing file retained")&&!json_live&&!library_reads&&!write_attempts);}
     reset_public();settings_document="{";raw=(void*)1;assert(!OK(d->on_load(&host,&raw))&&!raw&&!write_attempts&&!json_live);
     reset_public();settings_document=settings_documents[0].text;settings_version=2;raw=(void*)1;assert(!OK(d->on_load(&host,&raw))&&!raw&&!json_parses&&!write_attempts);
     char oversized[514];memset(oversized,' ',sizeof(oversized)-1);oversized[sizeof(oversized)-1]=0;
@@ -148,14 +158,14 @@ static int service_contracts(CabbirdPluginDescriptorV1 *d){
     ui_change=1;desired_count=0;desired_scale=UINT32_MAX;desired_aggro=-9;d->on_draw(c,&public_ui);
     assert(c->batch_count==1&&c->attack_scale==100&&c->draw_aggro==1&&c->settings_revision==revision+1&&!write_attempts);
     desired_count=UINT32_MAX;desired_scale=0;desired_aggro=0;d->on_draw(c,&public_ui);
-    assert(c->batch_count==4&&c->attack_scale==1&&c->draw_aggro==0&&c->settings_revision==revision+2&&!write_attempts);++groups;
+    assert(c->batch_count==8&&c->attack_scale==1&&c->draw_aggro==0&&c->settings_revision==revision+2&&!write_attempts);++groups;
     /* A render change is persisted by Worker, with a failing atomic write kept dirty. */
     queue_save(c);assert(scheduled==1&&pending_callback&&c->save_queued&&!write_attempts);queue_save(c);assert(scheduled==1);
     write_failure=1;run_public_worker();assert(write_attempts==1&&!commits&&c->save_failed&&!c->save_queued&&c->saved_settings_revision!=c->settings_revision&&!persisted[0]);
     write_failure=0;c->save_retry=0;queue_save(c);assert(scheduled==2);run_public_worker();
     assert(write_attempts==2&&commits==1&&!c->save_failed&&c->saved_settings_revision==c->settings_revision);
-    assert(!strcmp(persisted,"{\"count\":4,\"attackScale\":1,\"drawAggro\":0}"));queue_save(c);assert(scheduled==2);
+    assert(!strcmp(persisted,"{\"count\":8,\"attackScale\":1,\"drawAggro\":0}"));queue_save(c);assert(scheduled==2);
     assert(OK(d->on_stop(c,1000)));d->on_unload(c);
-    settings_document=persisted;raw=NULL;schema_calls=0;assert(OK(d->on_load(&host,&raw)));c=raw;assert(c->batch_count==4&&c->attack_scale==1&&c->draw_aggro==0&&!json_live);d->on_unload(c);++groups;
+    settings_document=persisted;raw=NULL;schema_calls=0;assert(OK(d->on_load(&host,&raw)));c=raw;assert(c->batch_count==8&&c->attack_scale==1&&c->draw_aggro==0&&!json_live);d->on_unload(c);++groups;
     printf("BossCompanion typed public UI / two schemas / settings contracts: %d groups passed\n",groups);return groups;
 }

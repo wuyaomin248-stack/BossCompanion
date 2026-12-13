@@ -1,6 +1,6 @@
 # 来源与许可
 
-BossCompanion 0.1.8 是通过 Cabbird 公开 C ABI 实现的独立插件，采用 AGPL-3.0-only，完整文本见 [LICENSE](LICENSE)。
+BossCompanion 是通过 Cabbird 公开 C ABI 实现的独立插件，采用 AGPL-3.0-only，完整文本见 [LICENSE](LICENSE)。当前源码为 `0.1.9+local.squad.1`，正式安装包仍为 `0.1.8`；本次同步源码未更新既有 Release 附件。
 
 `Cabbird-1.2.0/include/cabbird/sdk/` 的 28 份公开 SDK 头文件来自 [CabbirdAP/Cabbird v1.2.0](https://github.com/CabbirdAP/Cabbird/tree/v1.2.0)，按原始字节保留，许可为 AGPL-3.0-only。
 
