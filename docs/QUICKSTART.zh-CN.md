@@ -1,6 +1,6 @@
 # Boss 随从使用说明
 
-**正式安装包 0.1.8 · 当前源码 0.1.9+local.squad.1 · Cabbird 1.2.0 · Windows x64**
+**正式安装包 0.1.8 · 当前源码 0.1.9+local.squad.1 · Cabbird 1.5.1 · Windows x64**
 
 下方安装包为既有正式版，仍是 4 只上限。本次仅更新源码，8 只随从与攻击优化需[自行构建](../BUILD.md)。
 
@@ -8,7 +8,7 @@
 
 ## 1. 安装
 
-退出游戏，将安装包中的整个 `BossCompanion` 文件夹放入 `Cabbird/plugins/`。缺少宿主时，先安装 [Cabbird 1.2.0](https://github.com/CabbirdAP/Cabbird/releases/tag/v1.2.0)。
+退出游戏，将安装包中的整个 `BossCompanion` 文件夹放入 `Cabbird/plugins/`。缺少宿主时，先安装 [Cabbird 1.5.1](https://github.com/CabbirdAP/Cabbird/releases/tag/v1.5.1)。
 
 装好后的目录：
 

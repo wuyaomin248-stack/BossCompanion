@@ -10,7 +10,7 @@ TESTS = Path(__file__).resolve().parent
 PACKAGE = TESTS.parent
 CHECKS = PACKAGE / "out/tests"
 PRODUCTION = PACKAGE / "plugin.c"
-SDK = PACKAGE.parent / "Cabbird-1.2.0/include"
+SDK = PACKAGE.parent / "Cabbird-1.5.1/include"
 BASELINE = CHECKS / "production-baseline.c"
 CASES = [
     ("contract", "contract.c", []),

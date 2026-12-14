@@ -25,4 +25,4 @@ python BossCompanion/tests/run.py
 
 该命令执行 13 组夹具（包括 23 个选敌与施法场景、死亡随从生命检查、加载中召回、八槽位停用、取消拒绝和接口缺失保护），结果写入 `BossCompanion/out/tests/result.json`。测试会调用生产代码并核对源码 SHA-256 保持不变，不连接游戏；详见[测试说明](BossCompanion/tests/README.md)。
 
-发布构建使用 Python 3.11.9、MinGW-w64 GCC 16.2.0。本仓库带构建所需的 [Cabbird v1.2.0](https://github.com/CabbirdAP/Cabbird/tree/v1.2.0) 公开 SDK 头文件，独立构建无需游戏文件、个人配置或运行日志。`build.py` 的 `live_combat: not_verified` 表示构建脚本不执行游戏内战斗验收。
+发布构建使用 Python 3.11.9、MinGW-w64 GCC 16.2.0。本仓库带构建所需的 [Cabbird v1.5.1](https://github.com/CabbirdAP/Cabbird/tree/v1.5.1) 公开 SDK 头文件，独立构建无需游戏文件、个人配置或运行日志。`build.py` 的 `live_combat: not_verified` 表示构建脚本不执行游戏内战斗验收。

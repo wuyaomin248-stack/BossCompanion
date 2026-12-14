@@ -2,7 +2,7 @@
 
 记录世界 Boss 并召唤为随从，支持自动选敌、辅助施法、批量召唤和全部召回。
 
-**当前源码 `0.1.9+local.squad.1` · 实验版 · Windows x64 · Cabbird 1.2.0 公开 C ABI**
+**当前源码 `0.1.9+local.squad.1` · 实验版 · Windows x64 · Cabbird 1.5.1 公开 C ABI**
 
 [使用说明](docs/QUICKSTART.zh-CN.md) · [构建方法](BUILD.md) · [既有 0.1.8 安装包](https://github.com/wuyaomin248-stack/BossCompanion/releases/tag/v0.1.8) · [来源与免责声明](DISCLAIMER.md)
 
@@ -38,6 +38,6 @@
 
 ## 来源与许可
 
-通过 [Cabbird](https://github.com/CabbirdAP/Cabbird) 公开 C ABI 实现，构建使用 [v1.2.0 SDK](https://github.com/CabbirdAP/Cabbird/tree/v1.2.0)。代码采用 [AGPL-3.0-only](LICENSE)，SDK 保留原版权与许可，详见 [NOTICE](NOTICE.md)。
+通过 [Cabbird](https://github.com/CabbirdAP/Cabbird) 公开 C ABI 实现，构建使用 [v1.2.0 SDK](https://github.com/CabbirdAP/Cabbird/tree/v1.5.1)。代码采用 [AGPL-3.0-only](LICENSE)，SDK 保留原版权与许可，详见 [NOTICE](NOTICE.md)。
 
 非官方实验 Mod，与游戏开发商、发行商及运营方无隶属、合作或背书关系。游戏名称、商标和数据归各自权利人所有；插件会与游戏进程交互，可能发生兼容故障、崩溃、数据损失或账号处罚，不保证游戏收益。完整条款及权利反馈见[免责声明](DISCLAIMER.md)。
